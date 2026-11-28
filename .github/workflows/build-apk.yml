@@ -38,6 +38,17 @@ jobs:
           sed -i "s/providerAndroid: const AndroidDebugProvider(),/providerAndroid: const AndroidDebugProvider(debugToken: '1b590645-f470-4847-8096-8287bbebb4fc'),/" app/lib/main.dart
           grep -q "debugToken: '1b590645" app/lib/main.dart
 
+      - name: Disable Google Search tool (not on free tier)
+        run: |
+          python3 - <<'PY'
+          p = 'app/lib/main.dart'
+          s = open(p, encoding='utf-8').read()
+          s = s.replace("      tools: [Tool.googleSearch()],\n", "")
+          s = s.replace("- For latest/current information (news, prices, scores, recent events), use Google Search and say that the information comes from the web. If search returns nothing reliable, say so instead of guessing.", "- When the user asks for latest/current information but web access is not available in this app, clearly say that you cannot verify the live information rather than pretending it is current.")
+          assert 'googleSearch' not in s
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+
       - name: Android permissions and min SDK
         run: |
           python3 - <<'PY'
