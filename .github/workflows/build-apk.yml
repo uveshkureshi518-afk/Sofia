@@ -33,6 +33,11 @@ jobs:
             if [ -f "lib/$f" ]; then cp "lib/$f" "app/lib/$f"; else cp "$f" "app/lib/$f"; fi
           done
 
+      - name: Fixed App Check debug token
+        run: |
+          sed -i "s/providerAndroid: const AndroidDebugProvider(),/providerAndroid: const AndroidDebugProvider(debugToken: '1b590645-f470-4847-8096-8287bbebb4fc'),/" app/lib/main.dart
+          grep -q "debugToken: '1b590645" app/lib/main.dart
+
       - name: Android permissions and min SDK
         run: |
           python3 - <<'PY'
