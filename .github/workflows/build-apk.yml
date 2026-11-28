@@ -1,0 +1,68 @@
+name: Build Sofia APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Flutter project and add packages
+        run: |
+          flutter create --org com.example --project-name sofia --platforms android app
+          cd app
+          flutter pub add 'archive:^4.3.0' 'file_picker:^13.1.0' 'image_picker:^1.2.3' 'speech_to_text:^7.5.0' 'firebase_core:^4.15.0' 'firebase_auth:^6.7.0' 'cloud_firestore:^6.10.0' 'firebase_ai:^4.0.0' 'firebase_app_check:^0.4.8' flutter_markdown_plus
+
+      - name: Copy Sofia code
+        run: |
+          for f in main.dart firebase_options.dart; do
+            if [ -f "lib/$f" ]; then cp "lib/$f" "app/lib/$f"; else cp "$f" "app/lib/$f"; fi
+          done
+
+      - name: Android permissions and min SDK
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          p = 'app/android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          add = '''    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <queries>
+                  <intent>
+                      <action android:name="android.speech.RecognitionService"/>
+                  </intent>
+              </queries>
+          '''
+          i = s.index('<application')
+          s = s[:i] + add + '    ' + s[i:]
+          open(p, 'w').write(s)
+          for g in glob.glob('app/android/app/build.gradle*'):
+              t = open(g).read()
+              t = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', t)
+              t = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', t)
+              open(g, 'w').write(t)
+          PY
+
+      - name: Build release APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sofia-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
