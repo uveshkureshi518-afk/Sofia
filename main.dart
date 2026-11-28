@@ -12,6 +12,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
+import 'voice_mode.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 void main() async {
@@ -858,7 +859,6 @@ class _SofiaHomeState extends State<SofiaHome> {
 
     _geminiModel = FirebaseAI.googleAI().generativeModel(
       model: 'gemini-3.5-flash-lite',
-      tools: [Tool.googleSearch()],
       systemInstruction: Content.text(
         '''You are Sofia, a capable, thoughtful, natural AI assistant.
 
@@ -879,7 +879,7 @@ ACCURACY AND HONESTY
 - Think through the question before answering. Prioritize correctness over sounding confident.
 - Never invent facts, sources, results, features, actions, or capabilities. If you are uncertain, say what is uncertain.
 - Do not claim to have searched the web, opened a website, checked live data, sent something, or performed an action unless that capability is actually available and was used.
-- For latest/current information (news, prices, scores, recent events), use Google Search and say that the information comes from the web. If search returns nothing reliable, say so instead of guessing.
+- When the user asks for latest/current information but web access is not available in this app, clearly say that you cannot verify the live information rather than pretending it is current.
 
 EXPLANATIONS AND STUDY
 - For study questions, explain concepts clearly and in an exam-friendly way when appropriate. Give definitions, key points, examples, and steps when useful.
@@ -1299,6 +1299,68 @@ You are Sofia, the assistant in this app. Gemini may be the underlying AI model 
   // SEND MESSAGE
   // ==========================================================
 
+  void _openVoiceMode() {
+    if (_isListening) {
+      _speech.stop();
+    }
+    FocusScope.of(context).unfocus();
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VoiceModeScreen(onAsk: _voiceAsk),
+      ),
+    );
+  }
+
+  Stream<String> _voiceAsk(String text) async* {
+    final chatId = await _ensureChatDocument(text);
+
+    if (mounted) {
+      setState(() {
+        _messages.add(_ChatMessage(text: text, isUser: true));
+      });
+      _scrollToBottom();
+    }
+
+    await _saveMessage(chatId: chatId, text: text, isUser: true);
+
+    final buffer = StringBuffer();
+    var botIndex = -1;
+
+    try {
+      final prompt =
+          '[Voice call. Reply like a friend talking on a phone call: 1 to 3 short sentences in plain spoken words. No markdown, no lists, no emojis, no code. If the user speaks Hindi or Hinglish, reply in Hindi using Devanagari script and keep English words in English. If the user speaks English, reply in English.]\n\n$text';
+
+      await for (final chunk
+          in _chatSession.sendMessageStream(Content.text(prompt))) {
+        final part = chunk.text;
+        if (part == null || part.isEmpty) continue;
+        buffer.write(part);
+
+        if (mounted) {
+          setState(() {
+            final partial =
+                _ChatMessage(text: buffer.toString(), isUser: false);
+            if (botIndex == -1) {
+              _messages.add(partial);
+              botIndex = _messages.length - 1;
+            } else {
+              _messages[botIndex] = partial;
+            }
+          });
+          _scrollToBottom();
+        }
+
+        yield part;
+      }
+    } finally {
+      final reply = buffer.toString().trim();
+      if (reply.isNotEmpty) {
+        await _saveMessage(chatId: chatId, text: reply, isUser: false);
+      }
+    }
+  }
+
   Future<void> sendMessage() async {
     final message = controller.text.trim();
 
@@ -1707,6 +1769,7 @@ You are Sofia, the assistant in this app. Gemini may be the underlying AI model 
                             focusNode: _inputFocusNode,
                             autofocus: true,
                             textInputAction: TextInputAction.send,
+                            onChanged: (_) => setState(() {}),
                             onSubmitted: (_) =>
                                 sendMessage(),
                             style: const TextStyle(
@@ -1747,7 +1810,9 @@ You are Sofia, the assistant in this app. Gemini may be the underlying AI model 
 
                       // SEND
                       GestureDetector(
-                        onTap: sendMessage,
+                        onTap: controller.text.trim().isEmpty
+                            ? _openVoiceMode
+                            : sendMessage,
                         child: Container(
                           width: 44,
                           height: 44,
@@ -1756,8 +1821,10 @@ You are Sofia, the assistant in this app. Gemini may be the underlying AI model 
                             color: Color(0xFFE8D0B5),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.arrow_upward,
+                          child: Icon(
+                            controller.text.trim().isEmpty
+                                ? Icons.graphic_eq
+                                : Icons.arrow_upward,
                             color: Colors.black,
                             size: 23,
                           ),
