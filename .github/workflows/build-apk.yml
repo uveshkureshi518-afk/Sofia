@@ -25,13 +25,14 @@ jobs:
         run: |
           flutter create --org com.example --project-name sofia --platforms android app
           cd app
-          flutter pub add 'archive:^4.3.0' 'file_picker:^13.1.0' 'image_picker:^1.2.3' 'speech_to_text:^7.5.0' 'firebase_core:^4.15.0' 'firebase_auth:^6.7.0' 'cloud_firestore:^6.10.0' 'firebase_ai:^4.0.0' 'firebase_app_check:^0.4.8' flutter_markdown_plus
+          flutter pub add 'archive:^4.3.0' 'file_picker:^13.1.0' 'image_picker:^1.2.3' 'speech_to_text:^7.5.0' 'firebase_core:^4.15.0' 'firebase_auth:^6.7.0' 'cloud_firestore:^6.10.0' 'firebase_ai:^4.0.0' 'firebase_app_check:^0.4.8' 'flutter_tts:^4.2.0' flutter_markdown_plus
 
       - name: Copy Sofia code
         run: |
-          for f in main.dart firebase_options.dart; do
-            if [ -f "lib/$f" ]; then cp "lib/$f" "app/lib/$f"; else cp "$f" "app/lib/$f"; fi
+          for f in *.dart lib/*.dart; do
+            if [ -f "$f" ]; then cp "$f" "app/lib/$(basename "$f")"; fi
           done
+          ls app/lib
 
       - name: Fixed App Check debug token
         run: |
@@ -61,6 +62,9 @@ jobs:
               <queries>
                   <intent>
                       <action android:name="android.speech.RecognitionService"/>
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE"/>
                   </intent>
               </queries>
           '''
